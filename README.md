@@ -1,46 +1,69 @@
-Voici un **README.md avancé et professionnel** pour ton projet renommé **AI_Agnet_avance**. Tu peux le copier directement dans ton dépôt GitHub.
-
-```markdown
 # 🤖 AI_Agnet_avance
 
-> Agent IA avancé basé sur **LangGraph**, **MCP**, **RAG** et **mémoire long terme** pour la planification de voyage et l’assistance intelligente.
+An advanced AI agent built with **LangGraph**, **MCP (Model Context Protocol)**, **RAG**, and **long-term memory** for travel planning and intelligent assistance.
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python)](https://www.python.org/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-Orchestration-green)](https://langchain-ai.github.io/langgraph/)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-purple)](https://modelcontextprotocol.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-336791?logo=postgresql)](https://www.postgresql.org/)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector%20Store-FF6B6B)](https://www.trychroma.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
-## 📌 À propos
+## 📋 Table of Contents
 
-**AI_Agnet_avance** (anciennement *Trip_Agnet_avance*) est un agent conversationnel intelligent conçu pour automatiser la planification de voyages et l’assistance à la décision.  
-Il combine la puissance de **LangGraph** pour l’orchestration, un **LLM Gemini** pour le raisonnement, des **serveurs MCP** pour l’accès à des outils externes, un système de **mémoire long terme** et un module **RAG** pour interroger des documents personnalisés.
-
-L’objectif est de fournir un assistant fiable, contextuel et évolutif, capable de gérer des demandes complexes tout en conservant l’historique et les préférences de l’utilisateur.
+- [About](#-about)
+- [Key Features](#-key-features)
+- [Architecture](#-architecture)
+- [Long-Term Memory & RAG](#-long-term-memory--rag)
+- [MCP Servers](#-mcp-servers)
+- [Tech Stack](#-tech-stack)
+- [Project Structure](#-project-structure)
+- [Prerequisites](#-prerequisites)
+- [Installation](#-installation)
+- [Configuration](#-configuration)
+- [Usage](#-usage)
+- [Roadmap](#-roadmap)
+- [Contributing](#-contributing)
+- [License](#-license)
+- [Contact](#-contact)
 
 ---
 
-## ✨ Fonctionnalités clés
+## 📖 About
 
-- 🧭 **Planification de voyage multi-étapes** : destinations, dates, transport, hébergement, activités, restaurants, budget.
-- 🔌 **Découverte dynamique d’outils MCP** : recherche web, météo, récupération de contenu, mémoire, RAG.
-- 🧠 **Mémoire long terme** : plus de 20 types de souvenirs (préférences, profil, objectifs, décisions, etc.).
-- 📚 **RAG intégré** : ingestion de documents PDF, DOCX, TXT, MD, CSV et interrogation par similarité.
-- 💾 **Persistance PostgreSQL** : historique des conversations via `AsyncPostgresSaver`.
-- 🌍 **Multilingue** : l’agent répond dans la langue de l’utilisateur.
-- 🛡️ **Fiabilité** : aucune information inventée, distinction entre données confirmées et estimations.
+**AI_Agnet_avance** (formerly *Trip_Agnet_avance*) is an intelligent conversational agent designed to automate travel planning and decision assistance. It combines the power of **LangGraph** for orchestration, a **Gemini LLM** for reasoning, **MCP servers** for external tool access, a **long-term memory** system, and a **RAG** module for querying custom documents. The goal is to provide a reliable, contextual, and scalable assistant capable of handling complex requests while retaining user history and preferences.
+
+---
+
+## ✨ Key Features
+
+- **Multi-step travel planning** – Destinations, dates, transportation, accommodation, activities, restaurants, and budget.
+- **Dynamic MCP tool discovery** – Web search, weather, content fetching, memory, and RAG.
+- **Long-term memory** – Over 20 types of memories (preferences, profile, goals, decisions, etc.).
+- **Built-in RAG** – Ingestion of PDF, DOCX, TXT, MD, CSV documents with similarity-based querying.
+- **PostgreSQL persistence** – Conversation history via `AsyncPostgresSaver`.
+- **Multilingual** – The agent responds in the user's language.
+- **Reliability** – No fabricated information; clear distinction between confirmed data and estimates.
 
 ---
 
 ## 🏗️ Architecture
 
+The agent follows a **LangGraph** workflow:
+
+```
+START → agent → tools_condition → tools → agent → END
+```
+
+Each `agent` node invokes the LLM with bound tools. MCP tools are loaded dynamically at startup.
+
 ```mermaid
 flowchart TD
-    U[Utilisateur] --> A[Agent LangGraph]
-    A --> LLM[LLM Gemini]
-    A --> MCP[Serveurs MCP]
+    U[User] --> A[LangGraph Agent]
+    A --> LLM[Gemini LLM]
+    A --> MCP[MCP Servers]
     MCP --> T1[Tavily Search]
     MCP --> T2[Weather]
     MCP --> T3[Web Fetch]
@@ -50,69 +73,63 @@ flowchart TD
     A --> CP[PostgreSQL Checkpointer]
 ```
 
-L’agent suit un workflow **LangGraph** de type :
+---
 
-```text
-START → agent → tools_condition → tools → agent → END
+## 🧠 Long-Term Memory & RAG
+
+The **Memory-RAG** server exposes three main tools:
+
+| Tool | Description |
+|------|-------------|
+| `search_rag` | Search within uploaded documents (filtered by `thread_id`) |
+| `memory_search` | Search long-term memories (filtered by type) |
+| `memory_save` | Save durable information about the user |
+
+**Supported memory types**: `semantic`, `fact`, `episodic`, `event`, `preference`, `profile`, `procedural`, `skill`, `rule`, `entity`, `relationship`, `task`, `goal`, `plan`, `decision`, `working`, `conversation`, `summary`, `reflection`, `intuition`, `auto`.
+
+The RAG module chunks documents into **900-character** segments with **150-character** overlap, then indexes them into **ChromaDB** using Google embeddings (`gemini-embedding-001`).
+
+---
+
+## 🔌 MCP Servers
+
+| Server | Transport | Command | Description |
+|--------|-----------|---------|-------------|
+| `tavily-mcp` | stdio | `npx -y tavily-mcp@latest` | Web search via Tavily (15 results max, images included) |
+| `weather` | stdio | `mcp-server-weather` | Weather information |
+| `web_fetch` | stdio | `python -m mcp_server_fetch` | Web content retrieval |
+| `Long_memory` | SSE | `http://127.0.0.1:8001/sse` | Long-term memory and RAG |
+
+---
+
+## 🧰 Tech Stack
+
+| Category | Technologies |
+|----------|--------------|
+| **Language** | Python 3.11+ |
+| **Orchestration** | LangGraph, LangChain |
+| **LLM** | Google Gemini (`gemini-3.5-flash-lite`) |
+| **MCP** | `langchain_mcp_adapters` |
+| **Database** | Async PostgreSQL (`AsyncPostgresSaver`) |
+| **Vector Store** | ChromaDB |
+| **Embeddings** | Google Gemini Embeddings |
+| **Web Search** | Tavily |
+| **Weather** | MCP Weather Server |
+
+---
+
+## 📁 Project Structure
+
 ```
-
-Chaque nœud `agent` invoque le LLM avec les outils liés. Les outils MCP sont chargés dynamiquement au démarrage.
-
----
-
-## 🧠 Mémoire long terme & RAG
-
-Le serveur **Memory-RAG** expose trois outils principaux :
-
-| Outil | Description |
-|-------|-------------|
-| `search_rag` | Recherche dans les documents uploadés (filtrage par `thread_id`) |
-| `memory_search` | Recherche dans les souvenirs long terme (filtres par type) |
-| `memory_save` | Sauvegarde d’informations durables sur l’utilisateur |
-
-**Types de mémoire supportés** : `semantic`, `fact`, `episodic`, `event`, `preference`, `profile`, `procedural`, `skill`, `rule`, `entity`, `relationship`, `task`, `goal`, `plan`, `decision`, `working`, `conversation`, `summary`, `reflection`, `intuition`, `auto`.
-
-Le module RAG découpe les documents en chunks de **900 caractères** avec un chevauchement de **150**, puis les indexe dans **ChromaDB** avec embeddings Google (`gemini-embedding-001`).
-
----
-
-## 🔌 Serveurs MCP
-
-| Serveur | Transport | Commande | Description |
-|---------|-----------|----------|-------------|
-| `tavily-mcp` | stdio | `npx -y tavily-mcp@latest` | Recherche web via Tavily (15 résultats max, images incluses) |
-| `weather` | stdio | `mcp-server-weather` | Informations météo |
-| `web_fetch` | stdio | `python -m mcp_server_fetch` | Récupération de contenu web |
-| `Long_memory` | SSE | `http://127.0.0.1:8001/sse` | Mémoire long terme et RAG |
-
----
-
-## 🛠️ Stack technique
-
-- **Langage** : Python 3.11+
-- **Orchestration** : LangGraph, LangChain
-- **LLM** : Google Gemini (`gemini-3.5-flash-lite`)
-- **MCP** : `langchain_mcp_adapters`
-- **Base de données** : PostgreSQL asynchrone (`AsyncPostgresSaver`)
-- **Vector store** : ChromaDB
-- **Embeddings** : Google Gemini Embeddings
-- **Recherche web** : Tavily
-- **Météo** : MCP Weather Server
-
----
-
-## 📁 Structure du projet
-
-```text
 AI_Agnet_avance/
 ├── backend/
-│   ├── agent/                  # Cœur de l'agent (agent.py, state.py)
-│   ├── app/                    # Application (API/interface à venir)
-│   ├── config/                 # Configuration centralisée
-│   ├── mcp_servers/            # Serveurs MCP (servers.py, memory_recherch_server.py)
-│   ├── memory/                 # Mémoire long terme
-│   ├── rag/                    # Système RAG
-│   └── tools/                  # Outils
+│   ├── agent/            # Agent core (agent.py, state.py)
+│   ├── app/              # Application (API/interface to come)
+│   ├── config/           # Centralized configuration
+│   ├── mcp_servers/      # MCP servers (servers.py, memory_recherch_server.py)
+│   ├── memory/           # Long-term memory
+│   ├── rag/              # RAG system
+│   └── tools/            # Tools
 ├── .env.example
 ├── requirements.txt
 ├── README.md
@@ -121,61 +138,61 @@ AI_Agnet_avance/
 
 ---
 
-## ⚙️ Prérequis
+## 📦 Prerequisites
 
-- **Python** 3.11 ou supérieur
-- **Node.js** (pour `npx tavily-mcp`)
+- **Python** 3.11 or higher
+- **Node.js** (for `npx tavily-mcp`)
 - **PostgreSQL** (Render, Supabase, local, etc.)
-- Clés API :
+- API Keys:
   - Google Gemini
   - Tavily
   - Weather
-  - Google Maps (optionnel)
+  - Google Maps (optional)
 
 ---
 
 ## 🚀 Installation
 
-### 1. Cloner le dépôt
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/Hichamjb/AI_Agnet_avance.git
 cd AI_Agnet_avance/backend
 ```
 
-### 2. Créer un environnement virtuel
+### 2. Create a virtual environment
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate      # Linux / macOS
-# .venv\Scripts\activate       # Windows
+source .venv/bin/activate  # Linux / macOS
+# .venv\Scripts\activate   # Windows
 ```
 
-### 3. Installer les dépendances
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configurer les variables d’environnement
+### 4. Configure environment variables
 
-Copie le fichier `.env.example` vers `.env` puis renseigne les valeurs :
+Copy `.env.example` to `.env` and fill in the values:
 
 ```bash
 cp .env.example .env
 ```
 
-### 5. Démarrer PostgreSQL
+### 5. Start PostgreSQL
 
-Assure-toi que la base de données est accessible et que `DATABASE_URL` est correctement configurée.
+Ensure the database is accessible and `DATABASE_URL` is correctly configured.
 
-### 6. Lancer le serveur mémoire
+### 6. Start the memory server
 
 ```bash
 python -m mcp_servers.memory_recherch_server
 ```
 
-### 7. Lancer l’agent
+### 7. Start the agent
 
 ```bash
 python -m agent.agent
@@ -183,19 +200,19 @@ python -m agent.agent
 
 ---
 
-## 🔧 Configuration
+## ⚙️ Configuration
 
-| Variable | Description | Obligatoire |
-|----------|-------------|-------------|
-| `GROQ_API_KEY` | Clé API Groq | ✅ Oui |
-| `GOOGLE_API_KEY` | Clé API Google Gemini | ✅ Oui |
-| `TAVILY_API_KEY` | Clé API Tavily | Recommandé |
-| `WEATHER_API_KEY` | Clé API météo | Recommandé |
-| `GOOGLE_MAPS_API_KEY` | Clé API Google Maps | Optionnel |
-| `DATABASE_URL` | URL PostgreSQL asynchrone | ✅ Oui |
-| `MEMORY_SERVER_URL` | URL du serveur mémoire SSE | ✅ Oui |
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `GROQ_API_KEY` | Groq API key | ✅ Yes |
+| `GOOGLE_API_KEY` | Google Gemini API key | ✅ Yes |
+| `TAVILY_API_KEY` | Tavily API key | Recommended |
+| `WEATHER_API_KEY` | Weather API key | Recommended |
+| `GOOGLE_MAPS_API_KEY` | Google Maps API key | Optional |
+| `DATABASE_URL` | Async PostgreSQL URL | ✅ Yes |
+| `MEMORY_SERVER_URL` | Memory server SSE URL | ✅ Yes |
 
-Exemple de fichier `.env` :
+**Example `.env` file:**
 
 ```env
 GROQ_API_KEY=your_groq_key
@@ -209,9 +226,9 @@ MEMORY_SERVER_URL=http://127.0.0.1:8001/sse
 
 ---
 
-## 💻 Utilisation
+## 🎮 Usage
 
-### Exemple Python
+### Python Example
 
 ```python
 import asyncio
@@ -221,7 +238,7 @@ async def main():
     agent = await build_trip_agent()
     config = {"configurable": {"thread_id": "user-123"}}
     result = await agent.ainvoke(
-        {"messages": [("user", "Planifie un voyage de 5 jours à Rome en octobre.")]},
+        {"messages": [("user", "Plan a 5-day trip to Rome in October.")]},
         config=config,
     )
     print(result["messages"][-1].content)
@@ -230,78 +247,59 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
-### Exemple de requête
+### Example Request
 
-```text
-Je veux partir à Tokyo du 10 au 17 novembre 2025.
-Budget : 2500 €. J’aime la culture, les temples et la cuisine locale.
-Peux-tu me proposer un itinéraire complet avec hébergement et météo ?
-```
+> *"I want to go to Tokyo from November 10 to 17, 2025. Budget: €2500. I like culture, temples, and local cuisine. Can you propose a complete itinerary with accommodation and weather?"*
 
-L’agent va :
-1. Rechercher les vols et hébergements via Tavily.
-2. Consulter la météo.
-3. Interroger la mémoire long terme pour les préférences.
-4. Utiliser le RAG si des documents sont disponibles.
-5. Générer une réponse structurée.
-
----
-
-## 🧪 Tests
-
-```bash
-pytest
-```
-
-> Les tests seront ajoutés progressivement. La couverture cible est de 80 %.
+The agent will:
+1. Search for flights and accommodations via Tavily.
+2. Check the weather.
+3. Query long-term memory for preferences.
+4. Use RAG if documents are available.
+5. Generate a structured response.
 
 ---
 
 ## 🗺️ Roadmap
 
-- [x] Backend agentique avec LangGraph
-- [x] Intégration MCP (Tavily, Weather, Web Fetch)
-- [x] Mémoire long terme et RAG
-- [x] Persistance PostgreSQL
-- [ ] API REST / FastAPI
-- [ ] Interface web (React / Next.js)
-- [ ] Authentification multi-utilisateurs
-- [ ] Déploiement Docker & CI/CD
-- [ ] Tests automatisés et documentation OpenAPI
+- ✅ Agentic backend with LangGraph
+- ✅ MCP integration (Tavily, Weather, Web Fetch)
+- ✅ Long-term memory and RAG
+- ✅ PostgreSQL persistence
+- 🔲 REST API / FastAPI
+- 🔲 Web interface (React / Next.js)
+- 🔲 Multi-user authentication
+- 🔲 Docker deployment & CI/CD
+- 🔲 Automated tests and OpenAPI documentation
 
 ---
 
-## 🤝 Contribution
+## 🤝 Contributing
 
-Les contributions sont les bienvenues !  
-Pour proposer une amélioration :
+Contributions are welcome! To propose an improvement:
 
-1. Fork le projet
-2. Crée une branche (`git checkout -b feature/ma-fonctionnalite`)
-3. Commit tes changements (`git commit -m 'Ajout de ma fonctionnalité'`)
-4. Push (`git push origin feature/ma-fonctionnalite`)
-5. Ouvre une Pull Request
+1. Fork the project.
+2. Create a branch (`git checkout -b feature/my-feature`).
+3. Commit your changes (`git commit -m 'Add my feature'`).
+4. Push (`git push origin feature/my-feature`).
+5. Open a Pull Request.
 
-Merci de respecter le code de conduite et de documenter tes ajouts.
+Please respect the code of conduct and document your additions.
 
 ---
 
-## 📄 Licence
+## 📄 License
 
-Ce projet est sous licence **MIT**.  
-Voir le fichier [LICENSE](LICENSE) pour plus d’informations.
+This project is licensed under the **MIT License**. See the [LICENSE](https://github.com/Hichamjb/AI_Agnet_avance/blob/main/LICENSE) file for more information.
 
 ---
 
 ## 📬 Contact
 
-**Hicham JB**  
-GitHub : [@Hichamjb](https://github.com/Hichamjb)  
-Projet : [AI_Agnet_avance](https://github.com/Hichamjb/AI_Agnet_avance)
+**Hicham JB**
+- GitHub: [@Hichamjb](https://github.com/Hichamjb)
+- Project: [AI_Agnet_avance](https://github.com/Hichamjb/AI_Agnet_avance)
 
 ---
 
-⭐ Si ce projet t’aide, n’hésite pas à lui donner une étoile !
-```
-
-Tu peux personnaliser les badges, les URLs et les commandes selon ton environnement réel. Si tu veux, je peux aussi te générer une version **anglaise** ou une version **plus courte** pour GitHub.
+⭐ If this project helps you, don't hesitate to give it a star!
