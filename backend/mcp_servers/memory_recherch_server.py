@@ -1,30 +1,21 @@
-from typing import Any
-from typing import Any, Callable, Optional, Dict, List
-from dotenv import load_dotenv
+import copy
 import os
+from typing import Any, Dict, List, Optional
+
 import certifi
-from backend.memory.lang_memory import MemoryType
-from fastmcp import FastMCP, Context
-from fastmcp.server.middleware import Middleware, MiddlewareContext
+from dotenv import load_dotenv
+from fastmcp import Context, FastMCP
 from fastmcp.server.dependencies import get_http_headers
+from fastmcp.server.middleware import Middleware, MiddlewareContext
 
-from ..rag.rag import retrieve_from_rag
+from backend.memory.lang_memory import MemoryType
 from ..memory.lang_memory import memory
-
-
-# ============================================================
-# ENVIRONMENT
-# ============================================================
+from ..rag.rag import retrieve_from_rag
 
 load_dotenv()
 
 os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
-
-
-# ============================================================
-# MCP SERVER
-# ============================================================
 
 mcp = FastMCP("Memory-RAG-Server")
 
@@ -39,13 +30,13 @@ class UserContextMiddleware(Middleware):
         context: MiddlewareContext,
         call_next,
     ):
-        headers = get_http_headers()
-
-        user_id = headers.get("x-user-id", "test_user")
+        headers = get_http_headers() or {}
+        user_id = headers.get("x-user-id", "hicham")
         thread_id = headers.get("x-thread-id", "test_thread")
 
-        await context.fastmcp_context.set_state("user_id", user_id)
-        await context.fastmcp_context.set_state("thread_id", thread_id)
+        if context.fastmcp_context is not None:
+            await context.fastmcp_context.set_state("user_id", user_id)
+            await context.fastmcp_context.set_state("thread_id", thread_id)
 
         return await call_next(context)
 
@@ -53,34 +44,46 @@ class UserContextMiddleware(Middleware):
 mcp.add_middleware(UserContextMiddleware())
 
 
+async def _resolve_thread_id(thread_id: Optional[str], ctx: Context | None) -> str:
+    if thread_id and thread_id.strip():
+        return thread_id.strip()
+    if ctx is not None:
+        state_val = await ctx.get_state("thread_id")
+        if isinstance(state_val, str) and state_val.strip():
+            return state_val.strip()
+    return "test_thread"
+
+
+async def _resolve_user_id(user_id: Optional[str], ctx: Context | None) -> str:
+    if user_id and user_id.strip():
+        return user_id.strip()
+    if ctx is not None:
+        state_val = await ctx.get_state("user_id")
+        if isinstance(state_val, str) and state_val.strip():
+            return state_val.strip()
+    return "hicham"
+
+
 # ============================================================
-# TOOL 1 — RAG SEARCH
+# TOOL 1 — RAG SEARCH (CORRIGÉ : async + retour str + thread_id)
 # ============================================================
 
 @mcp.tool
-def search_rag(
+async def search_rag(
     query: str,
-    k: int = 4,
+    k: int = 5,
+    thread_id: Optional[str] = None,
     ctx: Context | None = None,
-) -> list:
+) -> str:
     """
-    Search information from the RAG system.
-
-    The user_id and thread_id are obtained from the
-    MCP request context and are not provided by the LLM.
+    Search information inside documents uploaded by the user in the current conversation.
+    Use this tool whenever the user asks any question about an uploaded file (CV, PDF, DOCX, ticket, guide, contract, etc.).
     """
-
-    if ctx is None:
-        raise RuntimeError("MCP Context is required")
-
-    thread_id = ctx.get_state("thread_id")
-
-    if not thread_id:
-        raise RuntimeError("thread_id is missing from context")
+    active_thread_id = await _resolve_thread_id(thread_id, ctx)
 
     return retrieve_from_rag(
         query=query,
-        thread_id=thread_id,
+        thread_id=active_thread_id,
         k=k,
     )
 
@@ -90,30 +93,21 @@ def search_rag(
 # ============================================================
 
 @mcp.tool
-def memory_search(
+async def memory_search(
     query: str,
     top_k: int = 5,
     memory_types: Optional[list[str]] = None,
+    user_id: Optional[str] = None,
     ctx: Context | None = None,
 ) -> list[dict]:
     """
     Search long-term memories relevant to a query.
-
-    user_id is obtained automatically from the MCP context.
     """
-
-    if ctx is None:
-        raise RuntimeError("MCP Context is required")
-
-    user_id = ctx.get_state("user_id")
-
-    if user_id is None or not isinstance(user_id, str) or not user_id.strip():
-        # raise RuntimeError("user is none or not str")
-        user_id = "user_123"
+    active_user_id = await _resolve_user_id(user_id, ctx)
 
     results = memory.search_memories(
         query=query,
-        user_id=user_id,
+        user_id=active_user_id,
         memory_types=memory_types,
         top_k=top_k,
     )
@@ -136,48 +130,20 @@ def memory_search(
 # ============================================================
 
 @mcp.tool
-def memory_save(
+async def memory_save(
     content: str,
     memory_type: str = "auto",
+    user_id: Optional[str] = None,
     ctx: Context | None = None,
 ) -> dict:
     """
     Save durable user-specific information into long-term memory.
-
-    Use this tool only for information that is useful beyond
-    the current conversation.
-
-    Examples:
-    - user preferences
-    - user profile information
-    - long-term goals
-    - travel preferences
-    - plans
-    - decisions
-    - previous experiences
-
-    Do NOT save temporary information such as:
-    - current weather
-    - temporary hotel prices
-    - temporary flight prices
-    - temporary availability
-    - temporary search results
-
-    The user_id is obtained automatically from the MCP request context.
     """
-
-    if ctx is None:
-        raise RuntimeError("MCP Context is required")
-
-    user_id = ctx.get_state("user_id")
-
-    if user_id is None or not isinstance(user_id, str) or not user_id.strip():
-        # raise RuntimeError("user is none or not str")
-        user_id = "user_123"
+    active_user_id = await _resolve_user_id(user_id, ctx)
 
     result = memory.add_memory(
         content=content,
-        user_id=user_id,
+        user_id=active_user_id,
         memory_type=memory_type,
         source_type="agent",
     )
@@ -197,158 +163,57 @@ def memory_save(
 # ============================================================
 
 @mcp.tool
-def memory_context(
+async def memory_context(
     query: str,
     max_tokens: int = 1000,
     top_k: int = 10,
+    user_id: Optional[str] = None,
     ctx: Context | None = None,
 ) -> str:
     """
     Build an LLM-ready context from long-term memories.
-
-    user_id is obtained automatically from the MCP context.
     """
-
-    if ctx is None:
-        raise RuntimeError("MCP Context is required")
-
-    user_id = ctx.get_state("user_id")
-
-    if user_id is None or not isinstance(user_id, str) or not user_id.strip():
-        # raise RuntimeError("user is none or not str")
-        user_id = "user_123"
+    active_user_id = await _resolve_user_id(user_id, ctx)
 
     return memory.build_context(
         query=query,
-        user_id=user_id,
+        user_id=active_user_id,
         max_tokens=max_tokens,
         top_k=top_k,
     )
 
 
 # ============================================================
-# TOOL 5 — MEMORY UPDATE
+# TOOLS — MEMORY METADATA
 # ============================================================
-
-# @mcp.tool
-# def memory_update(
-#     memory_id: str,
-#     content: str,
-#     ctx: Context | None = None,
-# ) -> dict:
-#     """
-#     Update an existing long-term memory.
-#     """
-
-#     if ctx is None:
-#         raise RuntimeError("MCP Context is required")
-
-#     user_id = ctx.get_state("user_id")
-
-#     if not user_id:
-#         raise RuntimeError("user_id is missing from context")
-
-#     # IMPORTANT:
-#     # Ideally your memory layer should verify that
-#     # memory_id belongs to this user_id before updating.
-
-#     result = memory.update_memory(
-#         memory_id=memory_id,
-#         content=content,
-#     )
-
-#     return {
-#         "success": True,
-#         "memory_id": result.id,
-#         "content": result.content,
-#         "memory_type": result.memory_type,
-#         "version": result.version,
-#     }
-
-
-# ============================================================
-# TOOL 6 — MEMORY DELETE
-# ============================================================
-
-# @mcp.tool
-# def memory_delete(
-#     memory_id: str,
-#     ctx: Context | None = None,
-# ) -> dict:
-#     """
-#     Soft-delete a long-term memory.
-#     """
-
-#     if ctx is None:
-#         raise RuntimeError("MCP Context is required")
-
-#     user_id = ctx.get_state("user_id")
-
-#     if user_id is None or not isinstance(user_id, str) or not user_id.strip():
-#         # raise RuntimeError("user is none or not str")
-#         user_id = "user_123"
-
-#     # IMPORTANT:
-#     # Ideally your memory layer should verify that
-#     # memory_id belongs to this user_id before deleting.
-
-#     memory.soft_delete_memory(memory_id)
-
-#     return {
-#         "success": True,
-#         "memory_id": memory_id,
-#         "status": "deleted",
-#     }
-
-
-# ============================================================
-# TOOL 7 — GET MEMORY DESCRIPTIONS 
-# ============================================================
-
 
 @mcp.tool
 def memory_get_types() -> List[Dict[str, str]]:
-    """
-    Return all available long-term memory types and their descriptions.
-
-    Use this tool when you need to understand which memory type
-    should be used when saving user information.
-    """
+    """Return all available long-term memory types and their descriptions."""
     return MemoryType.get_llm_descriptions()
+
 
 @mcp.tool
 def memory_get_values() -> List[str]:
-    """
-    Return all available memory type values, including AUTO.
-    """
+    """Return all available memory type values, including AUTO."""
     return MemoryType.all_values()
+
 
 @mcp.tool
 def memory_get_type_description(memory_type: str) -> str:
-    """
-    Return the description of a specific memory type.
-
-    Args:
-        memory_type: Memory type value.
-    """
+    """Return the description of a specific memory type."""
     return MemoryType.get_description(memory_type)
+
 
 @mcp.tool
 def memory_get_schema() -> Dict[str, Any]:
-    """
-    Return the JSON schema used to select a memory type.
-
-    This schema can be used by the LLM when deciding
-    which memory type should be used.
-    """
+    """Return the JSON schema used to select a memory type."""
     return MemoryType.get_llm_schema()
 
-# ============================================================
-# SERVER ENTRYPOINT
-# ============================================================
+
 if __name__ == "__main__":
     mcp.run(
         transport="sse",
         host="127.0.0.1",
-        port=8001
-    )    
+        port=8001,
+    )
