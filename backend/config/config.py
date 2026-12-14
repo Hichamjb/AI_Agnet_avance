@@ -4,7 +4,6 @@ from dotenv import load_dotenv
 # Load environment variables from .env
 load_dotenv()
 
-
 class Config:
     """Centralized configuration manager for environment variables and API keys."""
 

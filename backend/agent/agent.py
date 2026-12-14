@@ -181,6 +181,50 @@ async def build_trip_agent() :
     return app
 
 
+
+
+# =========================
+# Function for FastAPI
+# =========================
+
+def run_travel_agent(user_input: str, thread_id: str | None = None,user_id: str | None = None):
+    if not thread_id:
+        thread_id = f"user_{uuid.uuid4().hex}"
+    if not user_id:
+        user_id= "user_id"    
+
+    config = {
+        "configurable": {
+            "thread_id": thread_id,
+            "user_id":user_id
+        }
+    }
+    app = build_trip_agent()
+
+    result = app.invoke(
+        {
+            "messages": [
+                HumanMessage(content=user_input)
+            ]},
+        config=config
+    )
+
+    final_answer = result["messages"][-1].content
+
+    return {
+        "thread_id": thread_id,
+        "answer": final_answer,
+        "flight_results": result.get("flight_results", ""),
+        "hotel_results": result.get("hotel_results", ""),
+        "itinerary": result.get("itinerary", ""),
+        "llm_calls": result.get("llm_calls", 0),
+    }
+
+
+
+
+
+
 # #  test
 # # Exemple avec conservation d'historique simple :
 
